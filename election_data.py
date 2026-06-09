@@ -11,6 +11,7 @@ VOTERS_COL = "Քվեարկության մասնակիցների ընդհանու
 MARZ_COL = "Մարզ"
 AREA_COL = "Համայնք"
 YEREVAN_MARZ = "Երևան"
+ALL_COUNTRY_LABEL = "ՀՀ ամբողջությամբ"
 
 PARTIES = {
     "civil": {
@@ -101,9 +102,11 @@ def area_label_for_marz(marz: str) -> str:
     return "Շրջան" if marz == YEREVAN_MARZ else "Համայնք"
 
 
-def all_marz_label(marz: str) -> str:
-    return "Բոլորը"
+ALL_AREAS_LABEL = "Բոլորը"
 
+
+def all_marz_label(marz: str) -> str:
+    return ALL_AREAS_LABEL
 
 def summarize_district(group: pd.DataFrame) -> dict:
     voters = int(group[VOTERS_COL].sum())

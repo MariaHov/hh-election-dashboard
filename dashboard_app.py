@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from election_data import (
+    ALL_COUNTRY_LABEL,
     OTHER_LABEL,
     OPPOSITION_KEYS,
     PARTIES,
@@ -17,14 +18,13 @@ from election_data import (
     load_precincts,
     marz_summary_table,
     marz_total_summary,
-    YEREVAN_MARZ,
 )
 
 CIVIL_SHORT = "ՔՊ"
 CIVIL_FULL = PARTIES["civil"]["name"]
+ALL_AREAS_LABEL = "Բոլորը"
 WINNER_LABEL = "Առավելություն"
 VOTES_LABEL = "քվե"
-ALL_AREAS_LABEL = "Բոլորը"
 
 st.set_page_config(
     page_title="ՀՀ ԱԺ ընտրությունների վերլուծություն",
@@ -53,6 +53,10 @@ def current_row(areas_df, total_row, selected_area: str, all_label: str) -> dict
         row["district"] = all_label
         return row
     return areas_df[areas_df["district"] == selected_area].iloc[0].to_dict()
+
+
+def winner_label(civil: int, other: int) -> str:
+    return CIVIL_SHORT if civil > other else OTHER_LABEL
 
 
 def apply_chart_formatting(fig: go.Figure, show_shares: bool) -> go.Figure:
@@ -129,78 +133,158 @@ def top4_chart(areas_df: pd.DataFrame, show_shares: bool, area_label: str) -> go
     return apply_chart_formatting(fig, show_shares)
 
 
-def civic_display_table(areas_df: pd.DataFrame, area_label: str, show_shares: bool) -> pd.DataFrame:
-    table = areas_df[["district", "voters", "civil", "other_all", "civil_share", "other_share"]].copy()
+def append_civic_total(
+    display: pd.DataFrame,
+    total_row: dict,
+    area_label: str,
+    total_label: str,
+) -> pd.DataFrame:
+    winner = winner_label(total_row["civil"], total_row["other_all"])
+    total = {
+        area_label: total_label,
+        "Ընտրող": total_row["voters"],
+        CIVIL_SHORT: total_row["civil"],
+        f"{CIVIL_SHORT} %": total_row["civil_share"],
+        OTHER_LABEL: total_row["other_all"],
+        f"{OTHER_LABEL} %": total_row["other_share"],
+        WINNER_LABEL: winner,
+    }
+    return pd.concat([display, pd.DataFrame([total])], ignore_index=True)
+
+
+def civic_combined_table(
+    areas_df: pd.DataFrame,
+    area_label: str,
+    total_row: dict | None = None,
+    total_label: str | None = None,
+) -> pd.DataFrame:
+    table = areas_df[
+        ["district", "voters", "civil", "other_all", "civil_share", "other_share"]
+    ].copy()
     table["winner_col"] = table.apply(
-        lambda r: CIVIL_SHORT if r["civil"] > r["other_all"] else OTHER_LABEL,
+        lambda r: winner_label(r["civil"], r["other_all"]),
         axis=1,
     )
-    if show_shares:
-        display = table[["district", "voters", "civil_share", "other_share", "winner_col"]].copy()
-        display.columns = [area_label, "Ընտրող", f"{CIVIL_SHORT} %", f"{OTHER_LABEL} %", WINNER_LABEL]
-    else:
-        display = table[["district", "voters", "civil", "other_all", "winner_col"]].copy()
-        display.columns = [area_label, "Ընտրող", CIVIL_SHORT, OTHER_LABEL, WINNER_LABEL]
+    display = pd.DataFrame(
+        {
+            area_label: table["district"],
+            "Ընտրող": table["voters"],
+            CIVIL_SHORT: table["civil"],
+            f"{CIVIL_SHORT} %": table["civil_share"],
+            OTHER_LABEL: table["other_all"],
+            f"{OTHER_LABEL} %": table["other_share"],
+            WINNER_LABEL: table["winner_col"],
+        }
+    )
+    if total_row is not None and total_label is not None:
+        display = append_civic_total(display, total_row, area_label, total_label)
     return display
 
 
-def marz_display_table(marz_df: pd.DataFrame, show_shares: bool) -> pd.DataFrame:
-    table = marz_df[["district", "voters", "civil", "other_all", "civil_share", "other_share"]].copy()
+def marz_combined_table(
+    marz_df: pd.DataFrame,
+    total_row: dict | None = None,
+    total_label: str = ALL_COUNTRY_LABEL,
+) -> pd.DataFrame:
+    table = marz_df[
+        ["district", "voters", "civil", "other_all", "civil_share", "other_share"]
+    ].copy()
     table["winner_col"] = table.apply(
-        lambda r: CIVIL_SHORT if r["civil"] > r["other_all"] else OTHER_LABEL,
+        lambda r: winner_label(r["civil"], r["other_all"]),
         axis=1,
     )
-    if show_shares:
-        display = table[["district", "voters", "civil_share", "other_share", "winner_col"]].copy()
-        display.columns = ["Մարզ", "Ընտրող", f"{CIVIL_SHORT} %", f"{OTHER_LABEL} %", WINNER_LABEL]
-    else:
-        display = table[["district", "voters", "civil", "other_all", "winner_col"]].copy()
-        display.columns = ["Մարզ", "Ընտրող", CIVIL_SHORT, OTHER_LABEL, WINNER_LABEL]
+    display = pd.DataFrame(
+        {
+            "Մարզ": table["district"],
+            "Ընտրող": table["voters"],
+            CIVIL_SHORT: table["civil"],
+            f"{CIVIL_SHORT} %": table["civil_share"],
+            OTHER_LABEL: table["other_all"],
+            f"{OTHER_LABEL} %": table["other_share"],
+            WINNER_LABEL: table["winner_col"],
+        }
+    )
+    if total_row is not None:
+        total = {
+            "Մարզ": total_label,
+            "Ընտրող": total_row["voters"],
+            CIVIL_SHORT: total_row["civil"],
+            f"{CIVIL_SHORT} %": total_row["civil_share"],
+            OTHER_LABEL: total_row["other_all"],
+            f"{OTHER_LABEL} %": total_row["other_share"],
+            WINNER_LABEL: winner_label(total_row["civil"], total_row["other_all"]),
+        }
+        display = pd.concat([display, pd.DataFrame([total])], ignore_index=True)
     return display
 
 
-def top4_display_table(areas_df: pd.DataFrame, area_label: str, show_shares: bool) -> pd.DataFrame:
+def top4_combined_table(
+    areas_df: pd.DataFrame,
+    area_label: str,
+    total_row: dict | None = None,
+    total_label: str | None = None,
+) -> pd.DataFrame:
     summary = areas_df[
         ["district", "voters"] + [f"{k}_votes" for k in PARTY_KEYS] + [f"{k}_share" for k in PARTY_KEYS]
     ].copy()
-    if show_shares:
-        display = summary[["district", "voters"] + [f"{k}_share" for k in PARTY_KEYS]]
-        display.columns = [area_label, "Ընտրող"] + [f"{PARTIES[k]['name']} %" for k in PARTY_KEYS]
-    else:
-        display = summary[["district", "voters"] + [f"{k}_votes" for k in PARTY_KEYS]]
-        display.columns = [area_label, "Ընտրող"] + [PARTIES[k]["name"] for k in PARTY_KEYS]
+    columns = {area_label: summary["district"], "Ընտրող": summary["voters"]}
+    for key in PARTY_KEYS:
+        name = PARTIES[key]["name"]
+        columns[name] = summary[f"{key}_votes"]
+        columns[f"{name} %"] = summary[f"{key}_share"]
+    display = pd.DataFrame(columns)
+    if total_row is not None and total_label is not None:
+        row = {area_label: total_label, "Ընտրող": total_row["voters"]}
+        for key in PARTY_KEYS:
+            name = PARTIES[key]["name"]
+            row[name] = total_row[f"{key}_votes"]
+            row[f"{name} %"] = total_row[f"{key}_share"]
+        display = pd.concat([display, pd.DataFrame([row])], ignore_index=True)
     return display
 
 
 precincts_all = load_all_precincts()
-marz_options = list_marz(precincts_all)
+marz_list = list_marz(precincts_all)
+marz_options = [ALL_COUNTRY_LABEL] + marz_list
 marz_df = marz_summary_table(precincts_all)
+national_total = marz_total_summary(precincts_all)
 
 st.title("ՀՀ ԱԺ ընտրությունների վերլուծություն")
 st.caption("2026 թ. հունիսի 7-ի խորհրդարանական ընտրություններ · նախնական արդյունքներ")
 
 ctrl1, ctrl2, ctrl3 = st.columns([2, 2, 1])
 with ctrl1:
-    selected_marz = st.selectbox(
-        "Մարզ",
-        marz_options,
-        index=marz_options.index(YEREVAN_MARZ),
-    )
+    selected_marz = st.selectbox("Մարզ", marz_options, index=0)
+
+is_national = selected_marz == ALL_COUNTRY_LABEL
+
 with ctrl2:
-    precincts_marz = filter_marz(precincts_all, selected_marz)
-    areas_df = area_summary_table(precincts_marz)
-    total_row = marz_total_summary(precincts_marz)
-    all_label = ALL_AREAS_LABEL
-    area_label = area_label_for_marz(selected_marz)
-    area_options = [ALL_AREAS_LABEL] + areas_df["district"].tolist()
-    selected_area = st.selectbox(area_label, area_options, index=0)
+    if is_national:
+        areas_df = marz_df
+        total_row = national_total
+        all_label = ALL_COUNTRY_LABEL
+        area_label = "Մարզ"
+        st.selectbox(area_label, [ALL_COUNTRY_LABEL], index=0, disabled=True)
+        selected_area = ALL_COUNTRY_LABEL
+    else:
+        precincts_marz = filter_marz(precincts_all, selected_marz)
+        areas_df = area_summary_table(precincts_marz)
+        total_row = marz_total_summary(precincts_marz)
+        all_label = ALL_AREAS_LABEL
+        area_label = area_label_for_marz(selected_marz)
+        area_options = [all_label] + areas_df["district"].tolist()
+        selected_area = st.selectbox(area_label, area_options, index=0)
 with ctrl3:
     show_shares = st.toggle("Ցույց տալ տոկոսներով", value=False)
 
 current = current_row(areas_df, total_row, selected_area, all_label)
-winner = CIVIL_SHORT if current["civil"] > current["other_all"] else OTHER_LABEL
-areas_heading = "Բոլոր շրջաններ" if area_label == "Շրջան" else "Բոլոր համայնքներ"
-selected_heading = "Ընտրված շրջան" if area_label == "Շրջան" else "Ընտրված համայնք"
+winner = winner_label(current["civil"], current["other_all"])
+if is_national:
+    areas_heading = "Բոլոր մարզեր"
+    selected_heading = ALL_COUNTRY_LABEL
+else:
+    areas_heading = "Բոլոր շրջաններ" if area_label == "Շրջան" else "Բոլոր համայնքներ"
+    selected_heading = "Ընտրված շրջան" if area_label == "Շրջան" else "Ընտրված համայնք"
 
 civil_val = current["civil_share"] if show_shares else current["civil"]
 other_val = current["other_share"] if show_shares else current["other_all"]
@@ -228,15 +312,25 @@ with tab_civil:
             col.metric(name, display)
 
     with st.expander(f"Ցույց տալ աղյուսակ · {areas_heading}"):
-        st.dataframe(
-            civic_display_table(areas_df, area_label, show_shares),
-            width="stretch",
-            hide_index=True,
+        area_table = (
+            marz_combined_table(marz_df, total_row=national_total)
+            if is_national
+            else civic_combined_table(
+                areas_df,
+                area_label,
+                total_row=total_row,
+                total_label=all_label,
+            )
         )
+        st.dataframe(area_table, width="stretch", hide_index=True)
 
-    with st.expander("Բոլոր մարզերի ամբողջական համեմատություն"):
-        st.plotly_chart(civic_vs_opposition_chart(marz_df, show_shares), width="stretch")
-        st.dataframe(marz_display_table(marz_df, show_shares), width="stretch", hide_index=True)
+    if not is_national:
+        with st.expander("Բոլոր մարզերի ամբողջական համեմատություն"):
+            st.dataframe(
+                marz_combined_table(marz_df, total_row=national_total),
+                width="stretch",
+                hide_index=True,
+            )
 
 with tab_parties:
     st.caption(f"**{selected_heading}** · {current['district']}")
@@ -252,7 +346,12 @@ with tab_parties:
 
     with st.expander(f"Ցույց տալ աղյուսակ · {areas_heading}"):
         st.dataframe(
-            top4_display_table(areas_df, area_label, show_shares),
+            top4_combined_table(
+                areas_df,
+                area_label,
+                total_row=total_row,
+                total_label=all_label,
+            ),
             width="stretch",
             hide_index=True,
         )
