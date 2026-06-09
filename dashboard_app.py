@@ -7,7 +7,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from election_data import (
-    ALL_COUNTRY_LABEL,
     OTHER_LABEL,
     OPPOSITION_KEYS,
     PARTIES,
@@ -23,6 +22,7 @@ from election_data import (
 CIVIL_SHORT = "ՔՊ"
 CIVIL_FULL = PARTIES["civil"]["name"]
 ALL_AREAS_LABEL = "Բոլորը"
+ALL_COUNTRY_LABEL = "ՀՀ ամբողջությամբ"
 WINNER_LABEL = "Առավելություն"
 VOTES_LABEL = "քվե"
 
